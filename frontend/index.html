@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Support Assistant — Demo Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 16px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px; }
+    tr:hover { background: #f9f9f9; }
+    .urgent { background: #ffe6e6; }
+    .chip { padding: 4px 8px; border-radius: 12px; background:#eee; display:inline-block; }
+    .actions button { margin-right: 8px; }
+    #detail { margin-top: 16px; border:1px solid #ddd; padding: 12px; border-radius: 6px; }
+    pre { background:#fafafa; padding:8px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h2>Support Assistant — Demo Dashboard</h2>
+  <div id="stats"></div>
+  <table id="emails-table">
+    <thead>
+      <tr><th>Priority</th><th>Sentiment</th><th>From</th><th>Subject</th><th>Received</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div id="detail" style="display:none;">
+    <h3 id="d-subject"></h3>
+    <div><strong>From:</strong> <span id="d-from"></span></div>
+    <div><strong>Received:</strong> <span id="d-rec"></span></div>
+    <h4>Body</h4>
+    <pre id="d-body"></pre>
+
+    <h4>Extracted</h4>
+    <div id="d-entities"></div>
+
+    <h4>Draft</h4>
+    <pre id="d-draft"></pre>
+
+    <div class="actions">
+      <button id="gen-draft">Generate Draft</button>
+      <button id="send-draft">Send (mark sent)</button>
+    </div>
+  </div>
+
+<script>
+const API = 'http://localhost:8000';
+
+async function loadEmails(){
+  const res = await fetch(API + '/emails');
+  const data = await res.json();
+  const tbody = document.querySelector('#emails-table tbody');
+  tbody.innerHTML = '';
+  data.forEach(e => {
+    const tr = document.createElement('tr');
+    if(e.priority === 'urgent') tr.classList.add('urgent');
+    tr.innerHTML = `
+      <td><span class="chip">${e.priority}</span></td>
+      <td>${e.sentiment}</td>
+      <td>${e.from_email}</td>
+      <td>${e.subject}</td>
+      <td>${new Date(e.received_at).toLocaleString()}</td>
+    `;
+    tr.addEventListener('click', ()=> showDetail(e.id));
+    tbody.appendChild(tr);
+  });
+  // load stats
+  const st = await fetch(API + '/stats').then(r=>r.json());
+  document.getElementById('stats').innerHTML = `<strong>Total:</strong> ${st.total} &nbsp; <strong>Resolved:</strong> ${st.resolved} &nbsp; <strong>Pending:</strong> ${st.pending}`;
+}
+
+async function showDetail(id){
+  const res = await fetch(API + '/emails/' + id);
+  const e = await res.json();
+  document.getElementById('detail').style.display = 'block';
+  document.getElementById('d-subject').innerText = e.subject;
+  document.getElementById('d-from').innerText = e.from_email;
+  document.getElementById('d-rec').innerText = new Date(e.received_at).toLocaleString();
+  document.getElementById('d-body').innerText = e.body;
+  document.getElementById('d-entities').innerText = JSON.stringify(e.entities || {}, null, 2);
+  document.getElementById('d-draft').innerText = e.draft || '(no draft yet)';
+  document.getElementById('gen-draft').onclick = async () => {
+    const r = await fetch(API + '/emails/' + id + '/draft', {method:'POST'});
+    const j = await r.json();
+    document.getElementById('d-draft').innerText = j.draft;
+    loadEmails();
+  };
+  document.getElementById('send-draft').onclick = async () => {
+    const r = await fetch(API + '/emails/' + id + '/send', {method:'POST'});
+    const j = await r.json();
+    alert('Marked sent: ' + JSON.stringify(j));
+    loadEmails();
+    showDetail(id);
+  };
+}
+
+loadEmails();
+</script>
+</body>
+</html>
